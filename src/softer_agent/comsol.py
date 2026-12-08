@@ -236,6 +236,15 @@ class SofTerSession:
             return False
         try:
             tcd = self.jm.component("comp3").physics("tcd3")
+            # Model updated (Dec 2026) already has the node: just make sure it is on.
+            for t in [str(x) for x in tcd.feature().tags()]:
+                f = tcd.feature(t)
+                try:
+                    if str(f.getType()) == "WeakContribution" and "P_Ca_mem" in str(f.getString("weakExpression")):
+                        f.active(True)
+                        return True
+                except Exception:  # noqa: BLE001
+                    continue
             point = [int(x) for x in tcd.feature("tel2").selection().entities()]
             self.jm.param().set("P_Ca_mem", "D_Ca/Lmem", "Ca permeance of the cathode membrane (softer-agent)")
             tag = "softer_ca_transfer"

@@ -36,7 +36,7 @@ class TestEvaluator(unittest.TestCase):
         self.assertAlmostEqual(v["C"], 20.01 * 1.42, places=6)        # F (cell)
         self.assertAlmostEqual(v["volFlow"], 0.42e-6 / 60)           # m^3/s
         self.assertAlmostEqual(v["tMax"], 2 * 7500 - 2)
-        self.assertAlmostEqual(v["iCC_0"], 2 * 28.4142 * 0.6 / 7500, places=9)
+        self.assertAlmostEqual(v["iCC_0"], 28.4142 * 0.6 / 7500, places=9)
 
     def test_override_and_unknown(self):
         v = evaluate_parameters({"c0": "10[mM]", "Rc": "foo*2"})
@@ -56,7 +56,11 @@ class TestPrecheck(unittest.TestCase):
         bad = {**self.MCDI, "name": "b", "parameters": {"c0": "2[mM]", "iCC_0": "2[mA]"}}
         self.assertEqual(level(ok, "CC removal vs supply"), "ok")          # R = 0.74, ran fine
         self.assertEqual(level(bad, "CC removal vs supply"), "critical")   # R = 1.48, stalled
-        self.assertEqual(level({"name": "c", "variant": {"charging": "CC"}}, "CC overcharge"), "warning")
+        # Default iCC_0 = C*Vext_0/tSwitch passes exactly C*V per half-cycle: no overcharge warning.
+        plan = build_plan(config_from_dict({"name": "c", "variant": {"charging": "CC"}}))
+        self.assertFalse(any(c["check"] == "CC overcharge" for _, cs in plan.stability for c in cs))
+        self.assertEqual(level({"name": "c", "variant": {"charging": "CC"},
+                                "parameters": {"iCC_0": "2*C*Vext_0/tSwitch"}}, "CC overcharge"), "warning")
 
     def test_plan_text(self):
         plan = build_plan(config_from_dict({**self.MCDI, "name": "b",

@@ -291,7 +291,7 @@ def build_plan(cfg: SimulationConfig) -> Plan:
                         "Vlower; Vext_0 only enters through defaults (e.g. Vstab = Vext_0 for intercalation). "
                         "Remove it unless intended.")
     if v.charging == "CC" and "iCC_0" not in params and not (cfg.sweep and cfg.sweep.parameter == "iCC_0"):
-        warnings.append("CC charging with the default current iCC_0 = 2*C*Vext_0/tSwitch.")
+        warnings.append("CC charging with the default current iCC_0 = C*Vext_0/tSwitch.")
 
     combos = [n for n, on in (("membrane", v.membrane), ("intercalation", v.intercalation),
                               ("fcdi", v.fcdi), ("flow_through", v.flow_through)) if on]
@@ -325,6 +325,7 @@ def build_plan(cfg: SimulationConfig) -> Plan:
         "explicit_discharge": v.switching != "voltage",
         "membrane_anode": v.membrane,
         "membrane_cathode": v.membrane,
+        "membrane_ca_transfer": v.membrane,
         "reactions_carbon": not v.intercalation,
         "reactions_intercalation": v.intercalation,
         "fcdi_adsorption": v.fcdi,

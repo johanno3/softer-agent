@@ -205,7 +205,7 @@ def precheck(cfg, params: dict[str, str]) -> list[dict]:
             if var.switching == "time":
                 vmax = v.get("Vext_0", 0.6)
                 over = v["iCC_0"] * v["tSwitch"] / (v["C"] * vmax)
-                if over > 1.0:
+                if over > 1.05:
                     out.append({"level": "warning", "check": "CC overcharge",
                                 "value": over,
                                 "message": f"With time switching, each half-cycle passes {_fmt(over)} x the "
