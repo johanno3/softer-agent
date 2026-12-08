@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import Plan, SimulationConfig, build_plan
-from .stability import auto_stop_reason, explain_failure, stabilization_summary, window_stop_explanation
+from .stability import auto_stop_reason, explain_failure, window_stop_explanation
 from .results import plot_run, plot_sweep, summarize, write_json, write_sweep_table, write_timeseries
 
 
@@ -52,6 +52,13 @@ def run_config(cfg: SimulationConfig, model_path: str | None = None, out_root: s
             if len(plan.runs) > 1:
                 log(f"--- {label} ---")
             session.apply(plan, extra)
+            if session.remove_double_layer_stabilization(cfg.component):
+                log("  double-layer stabilization: removed (Vstab kept for intercalation only)")
+            if cfg.component == "multi_ion" and session.disable_film_resistance(cfg.component):
+                log("  film resistance: each species relative to its own feed concentration")
+            if cfg.component == "multi_ion" and cfg.variant.membrane:
+                if session.enable_multi_cation_membrane(cfg.component):
+                    log("  membranes: cathode membrane passes both K+ and Ca2+ (Ca transfer added)")
             if cfg.component == "multi_ion" and cfg.variant.switching == "voltage":
                 if session.fix_separation_factor(cfg.component):
                     log("  separation factor: also updated at voltage switching (end of charging)")
@@ -137,38 +144,13 @@ def run_config(cfg: SimulationConfig, model_path: str | None = None, out_root: s
                         c_feed = c_feed + 2 * session.evaluate_parameter("c0_Ca")
                     effl = min((v for k, v in metrics.items() if k.startswith("min_c_out")), default=None)
                     cell_min = metrics.get("min_c_cell_mM")
-                    if cfg.variant.membrane and cell_min is not None and cell_min < 0.05 * c_feed:
+                    if (cfg.variant.membrane and cfg.variant.charging == "CC" and cell_min is not None
+                            and cell_min < 0.05 * c_feed):
                         metrics["spacer_depletion_note"] = (
                             f"the spacer ran nearly out of ions (lowest concentration {cell_min:.3g} mM at t = "
                             f"{metrics.get('min_c_cell_time_s', 0):.0f} s, < 5% of the feed): with membranes the "
                             "electrodes keep their salt and the spacer is the bottleneck (limiting current in the "
-                            "spacer). The stabilization acts only in the electrodes, so this depletion is not "
-                            "stabilized; expect early voltage cut-off, short cycles and lower salt removal")
-                    if cfg.component == "1d" and "min_c_electrodes_mM" in data:
-                        import numpy as np
-                        st = stabilization_summary(data["time_s"], data["min_c_electrodes_mM"], c_feed,
-                                                   session.evaluate_parameter("Vstab"),
-                                                   charging=np.asarray(data.get("current_mA", [0])) > 0)
-                        if st["stabilization_active_s"] > 0:
-                            metrics.update(st)
-                            share = st.get("stabilization_share_of_charging")
-                            metrics["stabilization_note"] = (
-                                "stabilization used as designed (electrode pores below ~5% of c0 for "
-                                f"{st['stabilization_active_s']:.0f} s"
-                                + (f", {100 * share:.0f}% of charging" if share is not None else "")
-                                + "); global results such as effluent, SAC and charge efficiency are accurate "
-                                "to within ~5% of c0")
-                    elif "min_c_electrodes_mM" in metrics and metrics["min_c_electrodes_mM"] < 0.05 * c_feed:
-                        metrics["low_pore_concentration_note"] = (
-                            f"the lowest salt concentration in the electrode pores was "
-                            f"{metrics['min_c_electrodes_mM']:.3g} mM (< 5% of the feed); this component has no "
-                            "double-layer stabilization, so check convergence and treat results there with care")
-                    if effl is not None and c_feed > 0 and effl < 0.05 * c_feed:
-                        metrics["resolution_note"] = (
-                            f"the effluent dropped to {effl:.3g} mM, below ~5% of the feed ({0.05 * c_feed:.3g} mM), "
-                            "which the stabilized model cannot resolve: the true minimum lies between 0 and "
-                            f"~{0.05 * c_feed:.3g} mM. A run without stabilization (Vstab = 0) can resolve it, "
-                            "but may be slow or stall")
+                            "spacer); expect early voltage cut-off, short cycles and lower salt removal")
                 except Exception:  # noqa: BLE001
                     pass
                 row.update(metrics)

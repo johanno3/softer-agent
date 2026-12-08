@@ -221,6 +221,88 @@ class SofTerSession:
 
     HOLD_EVENTS = {"1d": ("comp2", "ev2"), "multi_ion": ("comp3", "ev3")}
 
+    CA_FLUX = "P_Ca_mem*(up(cCa)-down(cCa)*exp(zCa*(down(phil)-up(phil))/V_T))"
+
+    def enable_multi_cation_membrane(self, component: str) -> bool:
+        """Multi-ion MCDI: COMSOL's thin ion-exchange membrane carries one species, so the
+        cathode membrane (carrier K) blocks Ca2+. Add Ca transfer across that membrane point
+        (in memory only) as a weak contribution between its two sides,
+            J = P*(up(cCa) - down(cCa)*exp(zCa*(down(phil)-up(phil))/V_T)),  P = D_Ca/Lmem,
+        zero at Boltzmann equilibrium across the membrane potential jump, plus the charge it
+        carries in the electrolyte-potential equation. Tested 2026-12-08: charge-conserving
+        (K + 2 Ca = Cl, CE ~1), independent of P for 0.1-10x, and with trace Ca identical to
+        the K-only membrane and to the 1D single-salt MCDI result."""
+        if component != "multi_ion":
+            return False
+        try:
+            tcd = self.jm.component("comp3").physics("tcd3")
+            point = [int(x) for x in tcd.feature("tel2").selection().entities()]
+            self.jm.param().set("P_Ca_mem", "D_Ca/Lmem", "Ca permeance of the cathode membrane (softer-agent)")
+            tag = "softer_ca_transfer"
+            if tag not in [str(t) for t in tcd.feature().tags()]:
+                tcd.create(tag, "WeakContribution", 0)
+            w = tcd.feature(tag)
+            w.label("Ca transfer across cathode membrane (softer-agent)")
+            try:
+                import jpype
+                w.selection().set(jpype.JArray(jpype.JInt)(point))
+            except ImportError:
+                w.selection().set(point)
+            j = self.CA_FLUX
+            w.set("weakExpression", f"(down(test(cCa))-up(test(cCa)))*({j})"
+                                    f"+zCa*F_const*(down(test(phil))-up(test(phil)))*({j})")
+            w.active(True)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            self.log(f"  (multi-cation membrane not applied: {java_message(exc).splitlines()[0]})")
+            return False
+
+    def remove_double_layer_stabilization(self, component: str) -> bool:
+        """1D: remove the term +/-Vstab*step_int(0.05*c/c0) from the double-layer reactions (in
+        memory only). Tests 2026-12-08: no improvement in any case (results within ~2.5 %, runs as
+        fast or faster without it). Vstab stays in the intercalation equations (soc bounds)."""
+        if component != "1d":
+            return False
+        import re
+        pat = re.compile(r"\s*[+-]\s*Vstab\s*\*\s*step_int\(\s*0\.1/2\s*\*\s*c(?:Cl|K)\s*/\s*c0\s*\)")
+        pce = self.jm.component("comp2").physics("tcd2").feature("pce1")
+        changed = 0
+        for tag in ("per2", "per3", "per5", "per6"):
+            try:
+                f = pce.feature(tag)
+            except Exception:  # noqa: BLE001
+                continue
+            for prop in ("Eeq", "Eeq_ref"):
+                try:
+                    old = str(f.getString(prop))
+                except Exception:  # noqa: BLE001
+                    continue
+                new = pat.sub("", old)
+                if new != old:
+                    f.set(prop, new)
+                    changed += 1
+        return changed > 0
+
+    RFILM_REL = "(1/k_film)/min(min(cK/c0_K,cCl/c0_Cl),cCa/c0_Ca)*Rc*a*vol"
+
+    def disable_film_resistance(self, component: str) -> bool:
+        """Multi-ion: the film resistance scaled with c0/min(cCl,cK,cCa), so a trace species
+        inflated it for the whole electrode (5 mM K + 0.01 mM Ca: SAC 1.7 instead of 6.9 mg/g).
+        Switching it off broke very dilute feeds (0.2 + 0.1 mM crashed at t = 967 s), and an
+        average-concentration form stalled there too, so a single species collapses. It is
+        therefore replaced (in memory) by each species relative to its own feed concentration:
+        identical to the original at feed concentration, no inflation by a trace species, and
+        still throttling where any species is depleted relative to its feed."""
+        if component != "multi_ion":
+            return False
+        try:
+            pce = self.jm.component("comp3").physics("tcd3").feature("pce1")
+            pce.set("Rfilm", self.RFILM_REL)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            self.log(f"  (film resistance not switched off: {java_message(exc).splitlines()[0]})")
+            return False
+
     def fix_separation_factor(self, component: str) -> bool:
         """Multi-ion: the separation factor `sep` is only updated by Explicit Event 2 (time
         switching). With voltage switching, let Implicit Threshold Upper (end of charging)

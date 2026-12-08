@@ -151,12 +151,9 @@ def precheck(cfg, params: dict[str, str]) -> list[dict]:
         return out
     c_eq = v["c0"] + (2 * v.get("c0_Ca", 0.0) if multi else 0.0)  # mol/m^3 of charge equivalents
     Q = v["volFlow"]
-    # Multi-ion MCDI: in the current model the cathode membrane passes K+ only (Ca2+ is blocked),
-    # so only the K feed can be removed (see config warning; a model fix is planned).
-    k_only = multi and var.membrane
-    c_sup = v["c0"] if k_only else c_eq
+    c_sup = c_eq
     supply = F * c_sup * Q  # A: current that would remove all incoming salt (ideal, CE = 1)
-    k_note = " (K+ feed only: the membrane in the multi-ion component passes K+ only)" if k_only else ""
+    k_note = ""
 
     if c_eq < 1.0:
         out.append({"level": "warning", "check": "low concentration",
@@ -171,11 +168,6 @@ def precheck(cfg, params: dict[str, str]) -> list[dict]:
             lvl = "critical" if ratio >= 0.8 else "warning" if ratio >= 0.4 else "ok"
             msg = (f"Electrode capacity C*V/F is {_fmt(ratio)} x the salt in the batch reservoir. "
                    "Close to 1 or above, the reservoir runs out of ions.")
-            if ratio >= 0.4:
-                msg += (" With the stabilization, the reservoir concentration cannot be resolved below ~5% of "
-                        "c0 (it is bounded there), so a final concentration in that range means 'essentially "
-                        "complete removal'. For trace-level targets, a run without stabilization (Vstab = 0) "
-                        "can resolve lower values but may stall.")
             out.append({"level": lvl, "check": "batch reservoir", "value": ratio, "message": msg})
         return out
 
@@ -229,8 +221,8 @@ def precheck(cfg, params: dict[str, str]) -> list[dict]:
         msg = f"Electrode capacity vs. salt supplied per half-cycle S = C*V/F / (c0*Q*tSwitch) = {_fmt(S)}."
         if S >= 0.5:
             msg += (" Salt adsorption will be limited by the salt the flow supplies rather than by the "
-                    "electrode capacity, and the electrode pores will reach the stabilized range (< 5% of "
-                    "c0). Constant-voltage runs still solve normally (tested up to S = 6.7).")
+                    "electrode capacity, and the electrode pores will run low on salt. Constant-voltage runs "
+                    "still solve normally (tested up to S = 6.7).")
         out.append({"level": lvl, "check": "CV capacity vs supply", "value": S, "message": msg})
         if need("Rc"):
             peak = vmax / v["Rc"] / supply
@@ -409,7 +401,7 @@ def explain_failure(message: str, checks: list[dict], membrane: bool = False) ->
                 "Lower the current somewhat, or raise the flow rate or the concentration.")
     return (f"The solver stopped{at} without converging. This usually means extreme local conditions "
             "(an ion concentration approaching zero, or a very steep front). Check the pre-check, and try milder "
-            "conditions (lower current or voltage, higher flow or concentration) or more stabilization.")
+            "conditions (lower current or voltage, higher flow or concentration).")
 
 
 def window_stop_explanation(t_stop: float | None, checks: list[dict], membrane: bool = False) -> str:

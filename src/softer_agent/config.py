@@ -253,8 +253,9 @@ def build_plan(cfg: SimulationConfig) -> Plan:
         if name not in PARAMETERS:
             errors.append(_unknown_param(name))
         elif name == "Vstab" and _looks_zero(params[name]):
-            warnings.append("Vstab = 0 switches off the stabilization: concentrations below ~5% of c0 become "
-                            "resolvable, but runs near ion starvation may be slow or stall.")
+            warnings.append("Vstab = 0: Vstab now only acts in the intercalation equations (the tool removes the "
+                            "double-layer stabilization anyway); with intercalation, Vstab = 0 may make runs near "
+                            "a full or empty electrode slow.")
         elif PARAMETERS[name].group_label in CAUTION_GROUPS:
             warnings.append(f"'{name}' is in the {PARAMETERS[name].group_label} group; "
                             "change it only if you know why.")
@@ -287,16 +288,10 @@ def build_plan(cfg: SimulationConfig) -> Plan:
                         "set by tMax (default 2*tSwitch - 2 s, about 4.2 h). Set tMax to choose the duration.")
     if v.charging == "CC" and "Vext_0" in params:
         warnings.append("Vext_0 is set although charging is CC. In CC mode the switching voltages are Vupper/"
-                        "Vlower; Vext_0 only enters through defaults and the stabilization Vstab = Vext_0, so "
-                        "changing it alters the numerical stabilization. Remove it unless intended.")
+                        "Vlower; Vext_0 only enters through defaults (e.g. Vstab = Vext_0 for intercalation). "
+                        "Remove it unless intended.")
     if v.charging == "CC" and "iCC_0" not in params and not (cfg.sweep and cfg.sweep.parameter == "iCC_0"):
         warnings.append("CC charging with the default current iCC_0 = 2*C*Vext_0/tSwitch.")
-
-    if cfg.component == "multi_ion" and v.membrane:
-        warnings.append("Multi-ion with membranes: in the current SofTer model the cathode membrane passes K+ "
-                        "only (COMSOL's ion-exchange membrane carries one species), so Ca2+ is not removed and "
-                        "the K/Ca selectivity is not meaningful. A model fix is planned; until then use the "
-                        "multi-ion component without membranes for selectivity studies.")
 
     combos = [n for n, on in (("membrane", v.membrane), ("intercalation", v.intercalation),
                               ("fcdi", v.fcdi), ("flow_through", v.flow_through)) if on]

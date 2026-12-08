@@ -169,18 +169,12 @@ class TestCleanExit(unittest.TestCase):
 
 
 class TestMultiIonMembrane(unittest.TestCase):
-    def test_k_only_supply_and_warning(self):
+    def test_full_supply_and_trace_warning(self):
         cfg = {"name": "t", "component": "multi_ion",
                "variant": {"charging": "CC", "switching": "voltage", "membrane": True},
                "parameters": {"c0": "5[mM]", "c0_Ca": "2.5[mM]", "iCC_0": "4.0[mA]"}}
         plan = build_plan(config_from_dict(cfg))
         cc = next(c for c in plan.checks_for("run") if c["check"] == "CC removal vs supply")
-        self.assertAlmostEqual(cc["value"], 4.0e-3 / (96485.33212 * 5 * 7e-9), places=3)  # K feed only
-        self.assertEqual(cc["level"], "critical")
-        self.assertTrue(any("passes K+ only" in w for w in plan.warnings))
-        # Without membranes the Ca feed counts too (10 mM of cation charge).
-        cfg["variant"] = {"charging": "CC", "switching": "voltage"}
-        plan = build_plan(config_from_dict(cfg))
-        cc = next(c for c in plan.checks_for("run") if c["check"] == "CC removal vs supply")
+        # Both cations pass the membrane now: supply from 10 mM of cation charge.
         self.assertAlmostEqual(cc["value"], 4.0e-3 / (96485.33212 * 10 * 7e-9), places=3)
         self.assertFalse(any("passes K+ only" in w for w in plan.warnings))
