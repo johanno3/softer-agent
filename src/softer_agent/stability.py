@@ -151,7 +151,12 @@ def precheck(cfg, params: dict[str, str]) -> list[dict]:
         return out
     c_eq = v["c0"] + (2 * v.get("c0_Ca", 0.0) if multi else 0.0)  # mol/m^3 of charge equivalents
     Q = v["volFlow"]
-    supply = F * c_eq * Q  # A: current that would remove all incoming salt (ideal, CE = 1)
+    # Multi-ion MCDI: in the current model the cathode membrane passes K+ only (Ca2+ is blocked),
+    # so only the K feed can be removed (see config warning; a model fix is planned).
+    k_only = multi and var.membrane
+    c_sup = v["c0"] if k_only else c_eq
+    supply = F * c_sup * Q  # A: current that would remove all incoming salt (ideal, CE = 1)
+    k_note = " (K+ feed only: the membrane in the multi-ion component passes K+ only)" if k_only else ""
 
     if c_eq < 1.0:
         out.append({"level": "warning", "check": "low concentration",
@@ -162,7 +167,7 @@ def precheck(cfg, params: dict[str, str]) -> list[dict]:
     if var.flow == "batch":
         if need("batchVol"):
             vmax = v.get("Vupper" if var.charging == "CC" else "Vext_0", v.get("Vext_0", 0.6))
-            ratio = v["C"] * vmax / F / (c_eq * v["batchVol"])
+            ratio = v["C"] * vmax / F / (c_sup * v["batchVol"])
             lvl = "critical" if ratio >= 0.8 else "warning" if ratio >= 0.4 else "ok"
             msg = (f"Electrode capacity C*V/F is {_fmt(ratio)} x the salt in the batch reservoir. "
                    "Close to 1 or above, the reservoir runs out of ions.")
@@ -182,9 +187,9 @@ def precheck(cfg, params: dict[str, str]) -> list[dict]:
             # early 1 V cut-off, SAC 10.4 -> 2.2 mg/g); R = 1.01/1.10 very slow (15/37 min instead of
             # ~1 min, voltage chattering at the limit) and hardly any desalination (CE 0.44/0.36).
             lvl = "critical" if R >= 1.0 else "warning" if R >= 0.85 else "ok"
-            c_out = c_eq * max(0.0, 1 - R)
+            c_out = c_sup * max(0.0, 1 - R)
             msg = (f"Removal rate vs. salt supply R = I/(F*c0*Q) = {_fmt(R)} "
-                   f"(I = {_fmt(v['iCC_0'] * 1e3, 'mA')}, supply {_fmt(supply * 1e3, 'mA')} at CE = 1). "
+                   f"(I = {_fmt(v['iCC_0'] * 1e3, 'mA')}, supply {_fmt(supply * 1e3, 'mA')} at CE = 1{k_note}). "
                    f"Expected effluent while charging ~{_fmt(c_out, 'mM')}.")
             limit = _fmt(0.8 * supply * 1e3, "mA")
             if lvl == "critical":
@@ -217,7 +222,7 @@ def precheck(cfg, params: dict[str, str]) -> list[dict]:
                                            "(switching = \"voltage\") or a lower current."})
     else:  # CV
         vmax = v.get("Vext_0", 0.6)
-        S = v["C"] * vmax / F / (c_eq * Q * v["tSwitch"])
+        S = v["C"] * vmax / F / (c_sup * Q * v["tSwitch"])
         # Calibration 2026-12-01: CV runs solved normally up to S = 6.7 (the current drops by itself
         # when the pores empty), so S predicts feed-limited adsorption, not a stall.
         lvl = "info"
@@ -355,7 +360,7 @@ def hold_time_s(cfg, params: dict[str, str]) -> float | None:
     a 15 min stall), while healthy runs are unchanged (R = 0.89: same results).
     """
     var = cfg.variant
-    if cfg.component != "1d" or var.charging != "CC" or var.switching != "voltage":
+    if cfg.component not in ("1d", "multi_ion") or var.charging != "CC" or var.switching != "voltage":
         return None
     hold = HOLD_MAX_S
     try:

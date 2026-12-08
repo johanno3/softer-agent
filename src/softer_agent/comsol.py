@@ -50,6 +50,14 @@ def _jarr(items: list[str]):
         return list(items)
 
 
+def _strings(feat, name: str) -> list[str]:
+    """A string-array property as a flat list (works for String[] and n x 1 String[][])."""
+    try:
+        return [str(x) for x in feat.getStringArray(name)]
+    except Exception:  # noqa: BLE001
+        return [str(x) for row in feat.getStringMatrix(name) for x in row]
+
+
 def default_model_path() -> Path:
     """SofTer/softer-cdi-comsol/model/SofTer.mph next to this package's folder."""
     here = Path(__file__).resolve()
@@ -211,7 +219,32 @@ class SofTerSession:
 
     # --- switching guard (hold time) ---------------------------------------
 
-    HOLD_EVENTS = {"1d": ("comp2", "ev2")}
+    HOLD_EVENTS = {"1d": ("comp2", "ev2"), "multi_ion": ("comp3", "ev3")}
+
+    def fix_separation_factor(self, component: str) -> bool:
+        """Multi-ion: the separation factor `sep` is only updated by Explicit Event 2 (time
+        switching). With voltage switching, let Implicit Threshold Upper (end of charging)
+        update it the same way (in memory only)."""
+        if component != "multi_ion":
+            return False
+        try:
+            ev = self.jm.component("comp3").physics("ev3")
+            e2 = ev.feature("expl2")
+            names2 = _strings(e2, "reInitName")
+            values2 = _strings(e2, "reInitValue")
+            if "sep" not in names2:
+                return False
+            expr = values2[names2.index("sep")]
+            f = ev.feature("impl1")
+            names = _strings(f, "reInitName")
+            values = _strings(f, "reInitValue")
+            if "sep" not in names:
+                f.set("reInitName", _jarr(names + ["sep"]))
+                f.set("reInitValue", _jarr(values + [expr]))
+            return True
+        except Exception as exc:  # noqa: BLE001
+            self.log(f"  (separation factor fix not applied: {java_message(exc).splitlines()[0]})")
+            return False
 
     def set_hold_time(self, component: str, seconds: float | None) -> bool:
         """Hold back the next voltage-triggered switch for `seconds` after a switch.
@@ -248,8 +281,8 @@ class SofTerSession:
                 cond = str(f.getString("condition"))
                 if "tsw" not in cond:
                     f.set("condition", f"({cond})&&(t/1[s]-tsw)>thold/1[s]")
-                names_ = [str(x) for x in f.getStringArray("reInitName")]
-                values_ = [str(x) for x in f.getStringArray("reInitValue")]
+                names_ = _strings(f, "reInitName")
+                values_ = _strings(f, "reInitValue")
                 if "tsw" not in names_:
                     f.set("reInitName", _jarr(names_ + ["tsw"]))
                     f.set("reInitValue", _jarr(values_ + ["t/1[s]"]))
@@ -435,23 +468,54 @@ class SofTerSession:
     MIN_EXPR = {"1d": "min(cK,cCl)", "multi_ion": "min(cCl,zK*cK+zCa*cCa)"}
 
     def _dataset_tag(self, component: str) -> str | None:
+        """A dataset of this component's solution. A solution can have several datasets, some
+        tied to another component (setting "comp"); prefer the one for this component."""
         comp = COMPONENTS[component]
+        matches: list[tuple[str, str]] = []
         for tag in [str(t) for t in self.jm.result().dataset().tags()]:
+            ds = self.jm.result().dataset(tag)
             try:
-                if str(self.jm.result().dataset(tag).getString("solution")) == comp.solution:
-                    return tag
-            except Exception:  # noqa: BLE001
+                if str(ds.getString("solution")) != comp.solution:
+                    continue
+            except Exception:  # noqa: BLE001 - not a solution dataset
                 continue
-        return None
+            try:
+                ds_comp = str(ds.getString("comp"))
+            except Exception:  # noqa: BLE001
+                ds_comp = ""
+            matches.append((tag, ds_comp))
+        for tag, ds_comp in matches:
+            if ds_comp == comp.comp:
+                return tag
+        for tag, ds_comp in matches:
+            if not ds_comp:
+                return tag
+        return matches[0][0] if matches else None
 
     def domain_minima(self, component: str, n_times: int) -> dict[str, Any]:
         """Time series of the minimum concentration in the electrodes and in the whole
         component, via temporary Line Minimum evaluations (removed again afterwards)."""
         import numpy as np
         out: dict[str, Any] = {}
-        dset = self._dataset_tag(component)
-        if dset is None:
-            return out
+        # A temporary Solution dataset pinned to this component: the model's own datasets
+        # of a solution can belong to another component (e.g. a probe dataset of comp2).
+        comp = COMPONENTS[component]
+        datasets = self.jm.result().dataset()
+        dset = "softer_minds"
+        try:
+            if dset in [str(t) for t in datasets.tags()]:
+                datasets.remove(dset)
+            ds = datasets.create(dset, "Solution")
+            ds.set("solution", comp.solution)
+            try:
+                ds.set("comp", comp.comp)
+            except Exception:  # noqa: BLE001 - older API: geometry instead of component
+                ds.set("geom", self.jm.component(comp.comp).geom().tags()[0])
+        except Exception as exc:  # noqa: BLE001
+            self.log(f"  (minimum concentrations skipped: {java_message(exc).splitlines()[0]})")
+            dset = self._dataset_tag(component)
+            if dset is None:
+                return out
         num = self.jm.result().numerical()
         for col, domains in (("min_c_electrodes_mM", [1, 3]), ("min_c_cell_mM", [1, 2, 3])):
             tag = f"softer_{col}"
@@ -469,12 +533,19 @@ class SofTerSession:
                 else:
                     self.log(f"  ({col}: got {len(vals)} values for {n_times} times; skipped)")
             except Exception as exc:  # noqa: BLE001
-                self.log(f"  (could not evaluate {col}: {java_message(exc).splitlines()[0]})")
+                lines = [ln.strip() for ln in java_message(exc).splitlines()
+                         if ln.strip() and ln.strip().rstrip(":") not in ("Exception", "Messages")]
+                self.log(f"  (could not evaluate {col}: {' | '.join(lines[:4])})")
             finally:
                 try:
                     num.remove(tag)
                 except Exception:  # noqa: BLE001
                     pass
+        try:
+            if "softer_minds" in [str(t) for t in datasets.tags()]:
+                datasets.remove("softer_minds")
+        except Exception:  # noqa: BLE001
+            pass
         return out
 
     def save_copy(self, path: str | Path) -> None:

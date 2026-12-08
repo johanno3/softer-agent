@@ -109,6 +109,9 @@ Physics and numerics notes for explaining results and choosing settings:
 - An early stop only shows that the current is ABOVE the limiting current; it does not give the
   limiting current itself. To bracket it, offer a current sweep (e.g. 0.6-1.0 x the supply limit
   from the pre-check); the pre-check's supply limit is an upper bound at CE = 1.
+- Multi-ion + membrane: in the current model the cathode membrane passes K+ only, so Ca2+ is not
+  removed and selectivity results are not meaningful (a model fix is planned). Say so before running,
+  and suggest the multi-ion component without membranes for selectivity questions.
 - Pure CC above the limiting current cannot be made to work. Combinations such as CC charge + CV
   discharge or CC-CV are different operating procedures, not substitutes for pure CC; do not offer
   them as a "fix" (they are not available as modes yet).

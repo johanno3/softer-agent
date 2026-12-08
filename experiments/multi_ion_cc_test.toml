@@ -1,0 +1,23 @@
+# Multi-ion check: MCDI with constant current and voltage switching (0-1 V) in the
+# K+/Ca2+/Cl- component. 5 mM K + 2.5 mM Ca = 10 mM of cation charge, so the feed
+# supplies ~6.75 mA. Expected: 4.0 mA (R = 0.59) cycles normally; 6.0 mA (R = 0.89)
+# runs but with short cycles; 6.8 mA (R = 1.01) is stopped early by the switching guard.
+# Also checks that the separation factor is updated with voltage switching.
+
+name = "Multi-ion CC test"
+component = "multi_ion"
+
+[variant]
+charging = "CC"
+switching = "voltage"
+membrane = true
+
+[parameters]
+c0 = "5[mM]"
+c0_Ca = "2.5[mM]"
+Vupper = "1.0[V]"
+Vlower = "0[V]"
+
+[sweep]
+parameter = "iCC_0"
+values = ["4.0[mA]", "6.0[mA]", "6.8[mA]"]

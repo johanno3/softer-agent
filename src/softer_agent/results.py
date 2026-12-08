@@ -79,7 +79,7 @@ def summarize(data: dict[str, Any], mw_g_per_mol: float) -> dict[str, float]:
         window = slice(a, nxt + 1)
         i_peak = a + int(np.argmax(rem[window]))
         removed = float(rem[i_peak] - rem[a])
-        c = {"start_s": float(t[a]), "end_of_charging_s": float(t[e]),
+        c = {"start_s": float(t[a]), "end_of_charging_s": float(t[e]), "_next": nxt,
              "removal_mg_per_g": removed, "charge_C_per_g": q}
         if q > 0:
             c["charge_efficiency"] = removed * 1e-3 / mw_g_per_mol * FARADAY / q
@@ -107,6 +107,11 @@ def summarize(data: dict[str, Any], mw_g_per_mol: float) -> dict[str, float]:
     if "removal_K_mg_per_g" in last and "removal_Ca_mg_per_g" in last and last["removal_K_mg_per_g"] > 0:
         # Molar ratio removed Ca/K (the common Mw normalization cancels out).
         s["removed_Ca_to_K_molar_ratio"] = last["removal_Ca_mg_per_g"] / last["removal_K_mg_per_g"]
+    if "separation_factor" in data:
+        # The model's own separation factor (Ca over K, per feed concentration), set when charging ends.
+        sep = float(np.asarray(data["separation_factor"], dtype=float)[last["_next"]])
+        if sep > 0:
+            s["separation_factor_Ca_K"] = sep
     return s
 
 

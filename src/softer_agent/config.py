@@ -292,6 +292,12 @@ def build_plan(cfg: SimulationConfig) -> Plan:
     if v.charging == "CC" and "iCC_0" not in params and not (cfg.sweep and cfg.sweep.parameter == "iCC_0"):
         warnings.append("CC charging with the default current iCC_0 = 2*C*Vext_0/tSwitch.")
 
+    if cfg.component == "multi_ion" and v.membrane:
+        warnings.append("Multi-ion with membranes: in the current SofTer model the cathode membrane passes K+ "
+                        "only (COMSOL's ion-exchange membrane carries one species), so Ca2+ is not removed and "
+                        "the K/Ca selectivity is not meaningful. A model fix is planned; until then use the "
+                        "multi-ion component without membranes for selectivity studies.")
+
     combos = [n for n, on in (("membrane", v.membrane), ("intercalation", v.intercalation),
                               ("fcdi", v.fcdi), ("flow_through", v.flow_through)) if on]
     if len(combos) >= 2:

@@ -197,6 +197,7 @@ OUTPUTS: dict[str, dict[str, tuple[str, str | None]]] = {
         "cum_removal_Ca_mg_per_g": ("comp3.cumRem_Ca", "mg/g"),
         "cum_removal_Cl_mg_per_g": ("comp3.cumRem_Cl", "mg/g"),
         "cum_charge_C_per_g": ("comp3.cumCh", "C/g"),
+        "separation_factor": ("comp3.sep", None),
     },
 }
 

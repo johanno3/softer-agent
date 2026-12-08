@@ -52,6 +52,9 @@ def run_config(cfg: SimulationConfig, model_path: str | None = None, out_root: s
             if len(plan.runs) > 1:
                 log(f"--- {label} ---")
             session.apply(plan, extra)
+            if cfg.component == "multi_ion" and cfg.variant.switching == "voltage":
+                if session.fix_separation_factor(cfg.component):
+                    log("  separation factor: also updated at voltage switching (end of charging)")
             hold = plan.hold.get(label)
             if session.set_hold_time(cfg.component, hold):
                 log(f"  switching guard: next voltage switch held back for {hold:g} s after each switch")
