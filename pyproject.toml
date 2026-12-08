@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "softer-agent"
+version = "0.1.0"
+description = "Configure and run SofTer capacitive deionization simulations in COMSOL from simple config files"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Johan Nordstrand" }]
+dependencies = [
+    "mph>=1.2",
+    "numpy",
+    "matplotlib",
+    "tomli; python_version < '3.11'",
+]
+
+[project.scripts]
+softer = "softer_agent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

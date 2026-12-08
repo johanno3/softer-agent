@@ -1,0 +1,20 @@
+# Clean-exit test: MCDI CC at 5 mM, just below (R = 0.89) and just above (R = 1.01)
+# the limiting current. Expected: 3.0 mA runs normally; 3.4 mA stops within about a
+# minute with a plain explanation and a partial result.
+
+name = "Clean exit test"
+component = "1d"
+
+[variant]
+charging = "CC"
+switching = "voltage"
+membrane = true
+
+[parameters]
+c0 = "5[mM]"
+Vupper = "1.0[V]"
+Vlower = "0[V]"
+
+[sweep]
+parameter = "iCC_0"
+values = ["3.0[mA]", "3.4[mA]"]

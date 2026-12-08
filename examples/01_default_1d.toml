@@ -1,0 +1,10 @@
+# The SofTer default case: flow-by CDI, carbon electrodes, continuous flow,
+# constant voltage 0.6 V, 20 mM KCl, one cycle of 2 x 7500 s.
+# Run this first: it should reproduce the default results in SofTer.mph.
+
+name = "Default flow-by CDI (1D)"
+component = "1d"
+
+[variant]
+charging = "CV"
+flow = "continuous"

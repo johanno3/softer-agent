@@ -1,0 +1,15 @@
+# How do salt adsorption capacity and charge efficiency change with flow rate?
+# Runs the default case once per value and writes sweep_summary.csv + sweep.png.
+
+name = "Flow rate sweep"
+component = "1d"
+
+[variant]
+charging = "CV"
+
+[parameters]
+Vext_0 = "1.0[V]"
+
+[sweep]
+parameter = "volFlow"
+values = ["0.2e-3[L/min]", "0.42e-3[L/min]", "1e-3[L/min]", "2e-3[L/min]"]

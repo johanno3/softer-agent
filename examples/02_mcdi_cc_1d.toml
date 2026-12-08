@@ -1,0 +1,16 @@
+# Membrane CDI with constant-current charging, switching on voltage limits.
+
+name = "MCDI constant current"
+description = "MCDI, 10 mM KCl, CC charging between 0 and 1.0 V"
+component = "1d"
+
+[variant]
+charging = "CC"
+switching = "voltage"
+membrane = true
+
+[parameters]
+c0 = "10[mM]"
+iCC_0 = "5[mA]"
+Vupper = "1.0[V]"
+Vlower = "0[V]"

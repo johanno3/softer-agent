@@ -1,0 +1,15 @@
+# K+/Ca2+ selectivity: sweep the micropore attraction of Ca.
+
+name = "Ca selectivity vs mu_att_Ca"
+component = "multi_ion"
+
+[variant]
+charging = "CV"
+
+[parameters]
+c0 = "10[mM]"
+c0_Ca = "5[mM]"
+
+[sweep]
+parameter = "mu_att_Ca"
+values = [1.5, 2, 3]

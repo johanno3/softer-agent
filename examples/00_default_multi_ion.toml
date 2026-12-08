@@ -1,0 +1,9 @@
+# The saved default of the multi-ion component (K+, Ca2+, Cl-): flow-by CDI,
+# carbon electrodes, continuous flow, constant voltage, model parameters.
+
+name = "Default multi-ion (1D)"
+component = "multi_ion"
+
+[variant]
+charging = "CV"
+flow = "continuous"
