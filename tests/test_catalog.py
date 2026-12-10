@@ -91,6 +91,8 @@ class TestAgainstJava(unittest.TestCase):
             for flags in itertools.product([False, True], repeat=4):
                 v = Variant(membrane=flags[0], intercalation=flags[1], fcdi=flags[2], flow_through=flags[3])
                 params = {"volFlow_fcdi": "volFlow/100"} if v.fcdi else {}
+                if comp == "2d" and (v.fcdi or v.flow_through):
+                    continue
                 plan = build_plan(SimulationConfig(name="t", component=comp, variant=v, parameters=params))
                 state = {node.java(): active for _, node, active in plan.switches}
                 comp_tag = NODES[comp]["cv"].path[0][1]
@@ -122,10 +124,16 @@ class TestValidation(unittest.TestCase):
         plan = build_plan(SimulationConfig(name="t", variant=Variant(flow_through=True)))
         self.assertEqual(plan.parameters["isFlowThrough"], "1")
 
-    def test_2d_not_supported_yet(self):
-        with self.assertRaises(ConfigError) as cm:
-            build_plan(SimulationConfig(name="t", component="2d"))
-        self.assertIn("2D", str(cm.exception))
+    def test_2d_supported_without_fcdi_and_flow_through(self):
+        plan = build_plan(SimulationConfig(name="t", component="2d", variant=Variant(membrane=True, charging="CC")))
+        keys = {k for k, _, _ in plan.switches}
+        self.assertIn("membrane_cathode", keys)
+        for flag in ("fcdi", "flow_through"):
+            with self.subTest(flag=flag):
+                with self.assertRaises(ConfigError) as cm:
+                    build_plan(SimulationConfig(name="t", component="2d", variant=Variant(**{flag: True}),
+                                                parameters={"volFlow_fcdi": "volFlow/100"} if flag == "fcdi" else {}))
+                self.assertIn("2D", str(cm.exception))
 
     def test_examples_are_valid(self):
         from softer_agent.config import load_config

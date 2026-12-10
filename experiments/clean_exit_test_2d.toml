@@ -1,0 +1,20 @@
+# 2D version of the clean-exit test: MCDI CC at 5 mM, just below (R = 0.89) and just
+# above (R = 1.01) the limiting current. Expected: 3.0 mA cycles normally; 3.4 mA is
+# stopped early by the switching guard (voltage outside the window after a switch).
+
+name = "Clean exit test 2D"
+component = "2d"
+
+[variant]
+charging = "CC"
+switching = "voltage"
+membrane = true
+
+[parameters]
+c0 = "5[mM]"
+Vupper = "1.0[V]"
+Vlower = "0[V]"
+
+[sweep]
+parameter = "iCC_0"
+values = ["3.0[mA]", "3.4[mA]"]

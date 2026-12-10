@@ -219,7 +219,7 @@ class SofTerSession:
 
     # --- switching guard (hold time) ---------------------------------------
 
-    HOLD_EVENTS = {"1d": ("comp2", "ev2"), "multi_ion": ("comp3", "ev3")}
+    HOLD_EVENTS = {"1d": ("comp2", "ev2"), "multi_ion": ("comp3", "ev3"), "2d": ("comp1", "ev")}
 
     CA_FLUX = "P_Ca_mem*(up(cCa)-down(cCa)*exp(zCa*(down(phil)-up(phil))/V_T))"
 
@@ -535,10 +535,29 @@ class SofTerSession:
                 return label
         raise SofTerError(f"No dataset found for {study_label} (solution {comp.solution}).")
 
+    def _results_dataset(self, component: str) -> str:
+        """Label of a Solution dataset pinned to this component's solution and component.
+        The model's own datasets can belong to another component, and MPh does not find
+        every label (2D: 'Solution 9 (1)'), so a dedicated one is (re)created."""
+        comp = COMPONENTS[component]
+        tag, label = "softer_results", f"softer results {component}"
+        dsets = self.jm.result().dataset()
+        try:
+            if tag in [str(t) for t in dsets.tags()]:
+                dsets.remove(tag)
+            ds = dsets.create(tag, "Solution")
+            ds.set("solution", comp.solution)
+            ds.set("comp", comp.comp)
+            ds.label(label)
+            return label
+        except Exception as exc:  # noqa: BLE001 - fall back to the model's dataset
+            self.log(f"  (results dataset: {java_message(exc).splitlines()[0]}; using the model's)")
+            return self.dataset_label(component)
+
     def results(self, component: str, intercalation: bool = False) -> dict[str, Any]:
         import numpy as np
 
-        dataset = self.dataset_label(component)
+        dataset = self._results_dataset(component)
         out: dict[str, Any] = {"time_s": np.asarray(self.model.evaluate("t", "s", dataset=dataset)).ravel()}
         columns = dict(OUTPUTS[component])
         if intercalation:
@@ -556,7 +575,10 @@ class SofTerSession:
     # Lowest salt concentration inside the cell. In flow-by mode the electrode
     # pores are fed by diffusion, so they can be starved while the effluent looks
     # normal. Expressions in charge equivalents; domains 1 and 3 are the electrodes.
-    MIN_EXPR = {"1d": "min(cK,cCl)", "multi_ion": "min(cCl,zK*cK+zCa*cCa)"}
+    MIN_EXPR = {"1d": "min(cK,cCl)", "multi_ion": "min(cCl,zK*cK+zCa*cCa)", "2d": "min(cK,cCl)"}
+    # (electrode domains, whole-cell domains, minimum evaluation type)
+    MIN_DOMAINS = {"1d": ([1, 3], [1, 2, 3], "MinLine"), "multi_ion": ([1, 3], [1, 2, 3], "MinLine"),
+                   "2d": ([2, 4], [2, 3, 4], "MinSurface")}
 
     def _dataset_tag(self, component: str) -> str | None:
         """A dataset of this component's solution. A solution can have several datasets, some
@@ -608,12 +630,13 @@ class SofTerSession:
             if dset is None:
                 return out
         num = self.jm.result().numerical()
-        for col, domains in (("min_c_electrodes_mM", [1, 3]), ("min_c_cell_mM", [1, 2, 3])):
+        elec, cell, ev_type = self.MIN_DOMAINS[component]
+        for col, domains in (("min_c_electrodes_mM", elec), ("min_c_cell_mM", cell)):
             tag = f"softer_{col}"
             try:
                 if tag in [str(t) for t in num.tags()]:
                     num.remove(tag)
-                ev = num.create(tag, "MinLine")
+                ev = num.create(tag, ev_type)
                 ev.set("data", dset)
                 ev.selection().set(domains)
                 ev.set("expr", [self.MIN_EXPR[component]])

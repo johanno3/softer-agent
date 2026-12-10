@@ -242,8 +242,6 @@ def build_plan(cfg: SimulationConfig) -> Plan:
 
     if cfg.component not in COMPONENTS:
         msg = f"component = '{cfg.component}' is not supported; choose one of {tuple(COMPONENTS)}."
-        if cfg.component.lower() in {"2d", "comp1"}:
-            msg += " The 2D component is not supported yet in this version."
         raise ConfigError([msg])
 
     v = cfg.variant
@@ -302,11 +300,15 @@ def build_plan(cfg: SimulationConfig) -> Plan:
         warnings.append("Intercalation: the model notes that a negative tStart (e.g. -1000[s]) "
                         "can help stabilize these runs if the solver struggles.")
 
-    if cfg.component == "1d":
+    if cfg.component == "2d":
+        for flag, name in ((v.fcdi, "flow-electrode CDI (fcdi)"), (v.flow_through, "flow-through CDI")):
+            if flag:
+                errors.append(f"{name} is not available in the 2D component; use component = \"1d\".")
+    if cfg.component in ("1d", "2d"):
         mi = [n for n in params if PARAMETERS.get(n) and PARAMETERS[n].group_label == "Multi-ion"
               and not n.startswith(("Dads_", "E_", "Eref_", "g_", "gavg"))]
         if mi:
-            warnings.append(f"Multi-ion parameters {mi} have no effect in the 1D single-salt component.")
+            warnings.append(f"Multi-ion parameters {mi} have no effect in the single-salt component.")
 
     if errors:
         raise ConfigError(errors)
@@ -343,7 +345,7 @@ def build_plan(cfg: SimulationConfig) -> Plan:
             want[key] = not v.flow_through
     # The multi-ion intercalation variables are on in the saved default and are
     # harmless when unused, so they are only ever switched on, never off.
-    if v.intercalation or cfg.component == "1d":
+    if v.intercalation or cfg.component in ("1d", "2d"):
         want["intercalation_variables"] = v.intercalation
 
     switches = [(k, n[k], want[k]) for k in n if k in want]

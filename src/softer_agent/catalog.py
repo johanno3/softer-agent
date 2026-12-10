@@ -52,7 +52,7 @@ def _var(comp: str, tag: str, label: str) -> Node:
 
 
 # --------------------------------------------------------------------------
-# Components that this version supports (1D only; 2D comes later).
+# Components that this version supports.
 # --------------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -66,6 +66,12 @@ class Component:
 
 
 COMPONENTS: dict[str, Component] = {
+    "2d": Component(
+        key="2d", comp="comp1", study="std1", solution="sol9",
+        description="Component 1 [use with 2D]: single salt (K+/Cl-), spatially resolved with the water "
+                    "flow field (Laminar Flow, Darcy drag in the electrodes); slower (~3 min per run)",
+        species=("K", "Cl"),
+    ),
     "1d": Component(
         key="1d", comp="comp2", study="std2", solution="sol8",
         description="Component 2 [use with 1D]: single salt (K+/Cl-), fast",
@@ -79,6 +85,7 @@ COMPONENTS: dict[str, Component] = {
 }
 
 STUDY_LABELS = {
+    "std1": "Study 1 [run with 2D]",
     "std2": "Study 2 [run with 1D]",
     "std3": "Study 3 [run with 1D multi-ion]",
 }
@@ -89,6 +96,28 @@ STUDY_LABELS = {
 # --------------------------------------------------------------------------
 
 NODES: dict[str, dict[str, Node]] = {
+    "2d": {
+        "cv": _phys("comp1", "Veff", "ge1", label="Constant Voltage (CV)"),
+        "cc": _phys("comp1", "Veff", "ge2", label="Constant Current (CC) [optional]"),
+        "continuous": _phys("comp1", "ge", "ge1", label="Continuous"),
+        "batch": _phys("comp1", "ge", "ge2", label="Batch Flow [optional]"),
+        "implicit_upper": _phys("comp1", "ev", "impl1", label="Implicit Threshold Upper [enable with implicit]"),
+        "implicit_lower": _phys("comp1", "ev", "impl2", label="Implicit Threshold Lower [enable with implicit]"),
+        "indicator_states": _phys("comp1", "ev", "is1", label="Indicator States [enable with implicit]"),
+        "explicit_charge": _phys("comp1", "ev", "expl1", default_label=True,
+                                 label="Explicit Event 1 | [disable with implicit]"),
+        "explicit_discharge": _phys("comp1", "ev", "expl2", default_label=True,
+                                    label="Explicit Event 2 | [disable with implicit]"),
+        "membrane_anode": _phys("comp1", "tcd", "tel1", label="Membrane Anode [enable with membrane]"),
+        "membrane_cathode": _phys("comp1", "tcd", "tel2", label="Membrane Cathode [enable with membrane]"),
+        "reactions_carbon": _phys("comp1", "tcd", "reac1", label="Reactions [disable with intercalation]"),
+        "reactions_intercalation": _phys("comp1", "tcd", "reac2", label="Reactions [enable with intercalation]"),
+        "intercalation_cathode_1": _phys("comp1", "tcd", "pce1", "per6", label="Intercalation Cathode [enable with intercalation]"),
+        "particle_diffusion_1": _phys("comp1", "tcd", "weak3", label="Particle Diffusion"),
+        "particle_bc_1": _phys("comp1", "tcd", "weak4", label="Particle Boundary Condition"),
+        "intercalation_variables": _var("comp1", "var7", "Intercalation Variables [enable with intercalation]"),
+        "soc_probe": _probe("comp1", "dom2", "State of Charge [enable with intercalation]"),
+    },
     "1d": {
         # charging mode
         "cv": _phys("comp2", "ge3", "ge1", label="Constant Voltage (CV)"),
@@ -182,6 +211,13 @@ NODES: dict[str, dict[str, Node]] = {
 # --------------------------------------------------------------------------
 
 OUTPUTS: dict[str, dict[str, tuple[str, str | None]]] = {
+    "2d": {
+        "c_out_mM": ("comp1.c_out", "mM"),
+        "current_mA": ("comp1.current", "mA"),
+        "voltage_V": ("comp1.Vtot", None),
+        "cum_removal_mg_per_g": ("comp1.cumRem", "mg/g"),
+        "cum_charge_C_per_g": ("comp1.cumCh", "C/g"),
+    },
     "1d": {
         "c_out_mM": ("comp2.c_out", "mM"),
         "current_mA": ("comp2.current", "mA"),
@@ -204,6 +240,7 @@ OUTPUTS: dict[str, dict[str, tuple[str, str | None]]] = {
 }
 
 SOC_OUTPUTS: dict[str, dict[str, tuple[str, str | None]]] = {
+    "2d": {"soc": ("comp1.soc_probe", None)},
     "1d": {"soc": ("comp2.soc_probe", None)},
     "multi_ion": {
         "soc_K": ("comp3.soc_probe_K", None),

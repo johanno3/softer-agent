@@ -1,0 +1,7 @@
+# The 2D component in its default configuration: flow-by CDI, carbon electrodes,
+# 20 mM KCl, 0.6 V constant voltage, two 7500 s half-cycles. Spatially resolved,
+# with the water flow field (Laminar Flow with Darcy drag in the electrodes).
+# Takes ~3 minutes; the 1D component gives very similar effluent results.
+
+name = "Default 2D"
+component = "2d"

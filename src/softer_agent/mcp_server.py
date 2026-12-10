@@ -105,6 +105,11 @@ Physics and numerics notes for explaining results and choosing settings:
 - Multi-ion: the tool measures the film resistance per species relative to its own feed (instead of
   the absolute scarcest species, which distorted trace-species results); it still stabilizes very
   dilute feeds. If a result mentions it, say briefly that stabilization was used.
+- 2D component ("2d"): the same single-salt physics as "1d", spatially resolved, with the water flow
+  field (Laminar Flow with Darcy drag in the electrodes, equivalent to Brinkman here). It takes ~3 min
+  per run instead of ~1 min, and gives results very close to 1D for standard cases (SofTer paper);
+  suggest it when the user needs spatial detail or flow effects, otherwise 1D. FCDI and flow-through
+  are only available in 1D.
 - Pure CC above the limiting current cannot be made to work. Combinations such as CC charge + CV
   discharge or CC-CV are different operating procedures, not substitutes for pure CC; do not offer
   them as a "fix" (they are not available as modes yet).
@@ -144,7 +149,7 @@ def describe_model(_: dict) -> list[dict]:
             "parameters": {"c0": "10[mM]", "iCC_0": "5[mA]", "Vupper": "1.0[V]"},
             "sweep": {"parameter": "volFlow", "values": ["0.2e-3[L/min]", "1e-3[L/min]"]},
         },
-        "not_supported_yet": "2D component (spatial flow field); parameter sweeps over more than "
+        "not_supported_yet": "FCDI and flow-through CDI in the 2D component; parameter sweeps over more than "
                              f"{MAX_RUNS_PER_REQUEST} values; sweeping two parameters at once.",
     }
     return [_text(json.dumps(info, indent=1)), _text(GUIDANCE)]
@@ -173,7 +178,7 @@ def check_simulation(args: dict) -> list[dict]:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "config.json").write_text(json.dumps(cfg_dict, indent=2), encoding="utf-8")
     (folder / "plan.txt").write_text(plan.summary(), encoding="utf-8")
-    minutes = len(plan.runs) * 1.0 + 0.3
+    minutes = len(plan.runs) * (3.0 if cfg.component == "2d" else 1.0) + 0.3
     text = (f"config_id: {config_id}\n"
             f"Runs: {len(plan.runs)} (estimated computing time {minutes:.0f}-{2 * minutes:.0f} min in total)\n\n"
             f"{plan.summary()}\n\n"

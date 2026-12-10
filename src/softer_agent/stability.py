@@ -352,7 +352,7 @@ def hold_time_s(cfg, params: dict[str, str]) -> float | None:
     a 15 min stall), while healthy runs are unchanged (R = 0.89: same results).
     """
     var = cfg.variant
-    if cfg.component not in ("1d", "multi_ion") or var.charging != "CC" or var.switching != "voltage":
+    if cfg.component not in ("1d", "multi_ion", "2d") or var.charging != "CC" or var.switching != "voltage":
         return None
     hold = HOLD_MAX_S
     try:
